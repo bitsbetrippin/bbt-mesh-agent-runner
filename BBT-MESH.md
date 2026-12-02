@@ -60,3 +60,5 @@ worker, reserve its one inference slot for this lease, and keep verifier keys
 outside source workspaces and sandbox mounts. Model licenses remain separate
 from this repository's MIT license. Hosted rollout and multi-client qualification
 are not established by this first isolated integration pilot.
+
+The [BBT integration specification](docs/BBT-INTEGRATION-SPEC.md) records cross-repository ownership, evidence rules and public maintenance boundaries.
