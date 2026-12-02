@@ -1,3 +1,8 @@
+# BBT Mesh fork
+
+BBT's bounded worker adapter and qualification limits are documented in
+[BBT-MESH.md](BBT-MESH.md). The upstream project documentation follows.
+
 # localagents
 
 **Hand your coding agent's grunt work to a model running on your own hardware.**
