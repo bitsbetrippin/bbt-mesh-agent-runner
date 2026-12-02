@@ -349,3 +349,8 @@ section, above.
 MIT. See [`LICENSE`](LICENSE).
 
 Copyright © 2026 Chris Cebelenski
+# BBT Mesh fork
+
+BBT's bounded worker adapter and qualification limits are documented in
+[BBT-MESH.md](BBT-MESH.md). The upstream project documentation follows.
+
