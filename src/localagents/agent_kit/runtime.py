@@ -5,6 +5,13 @@ from urllib.parse import urlsplit
 import urllib.request
 
 
+def configuration_digest(info):
+    # This pinned SGLang build flattens ServerArgs and adds internal_states,
+    # whose throughput/counter telemetry changes after every generation.
+    args=info.get('server_args') or {k:v for k,v in info.items() if k!='internal_states'}
+    return hashlib.sha256(json.dumps(args,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
+
 class Runtime:
     def __init__(self, url, model, context, reasoning='high'):
         u = urlsplit(url)
@@ -38,7 +45,7 @@ class Runtime:
         self.pool_capacity=info.get('max_total_num_tokens')
         if type(self.pool_capacity) is not int or self.pool_capacity<=0:
             raise ValueError('missing physical token pool capacity')
-        return hashlib.sha256(json.dumps(args,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+        return configuration_digest(info)
 
     def count(self, messages, tools):
         result = self.request('/tokenize', self.body(messages, tools))

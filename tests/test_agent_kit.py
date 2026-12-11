@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from localagents.agent_kit.loop import run, validate_call
-from localagents.agent_kit.runtime import Runtime
+from localagents.agent_kit.runtime import Runtime, configuration_digest
 from localagents.agent_kit.sandbox import inventory, safe_path
 from localagents.agent_kit import skills
 
@@ -43,6 +43,11 @@ class FakeSandbox:
 
 
 class AgentTests(unittest.TestCase):
+    def test_runtime_fingerprint_ignores_telemetry_but_binds_configuration(self):
+        a={'context_length':65536,'mem_fraction_static':.97,'internal_states':[{'last_gen_throughput':0}]}
+        b={**a,'internal_states':[{'last_gen_throughput':350}]}
+        self.assertEqual(configuration_digest(a),configuration_digest(b))
+        self.assertNotEqual(configuration_digest(a),configuration_digest({**b,'mem_fraction_static':.95}))
     def test_tool_result_returns_to_model(self):
         with tempfile.TemporaryDirectory() as d:
             runtime = FakeRuntime()
