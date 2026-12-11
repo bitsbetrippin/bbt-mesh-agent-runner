@@ -3,6 +3,10 @@
 BBT's bounded worker adapter and qualification limits are documented in
 [BBT-MESH.md](BBT-MESH.md). The upstream project documentation follows.
 
+The [local agent kit](LOCAL-AGENT.md) adds five executable skills, an offline CPU
+sandbox and a bounded native tool loop for the >=27B / 50K-context qualification lane.
+Local qualification and production Core/Dashboard acceptance are separate.
+
 # localagents
 
 **Hand your coding agent's grunt work to a model running on your own hardware.**
