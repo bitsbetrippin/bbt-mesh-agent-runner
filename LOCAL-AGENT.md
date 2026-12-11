@@ -1,5 +1,11 @@
 # BBT local agent kit
 
+The first Qwen4 35B profile passed a 51,200-token task with all five skills on the
+local RTX 5090: 8 model turns, 11 tool calls, 43.936 seconds, and independently
+verified code, math, DOCX/PDF, CSV/XLSX and chart files. Full context passed at
+65,536 tokens. [Results, sample bundle and architecture](https://github.com/bitsbetrippin/bbt-gpu-mesh/blob/feat/local-agent-qualification/evaluations/agent-qualification/RESULTS-2026-12-10.md).
+This is local qualification; production worker eligibility is separately gated.
+
 The kit adds a bounded native OpenAI-compatible tool loop for local Qwen4 qualification. It is separate from the existing one-completion `coding.patch.v1` adapter and does not enable the previously gated upstream native harness.
 
 Five installed skills cover real workspace files, Python/math, coding/tests, DOCX/PDF, and CSV/XLSX/charts. `load_skill` returns repository-owned instructions; `python_run` executes in an offline CPU container; `list_artifacts` records actual file hashes. Skills do not grant host permissions. The model receives tool results and can repair failures within a finite budget.
