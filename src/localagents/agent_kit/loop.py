@@ -86,20 +86,21 @@ def run(runtime, sandbox, prompt, output, *, max_turns=16, max_calls=24, output_
             if remaining <= 0:
                 raise TimeoutError('task wall-clock budget exhausted')
             count = runtime.count(messages, TOOLS)
-            if count + output_tokens > min(runtime.context,runtime.pool_capacity-128) or used+count+output_tokens > total_budget:
+            reserve=min(output_tokens,min(runtime.context,runtime.pool_capacity-128)-count,total_budget-used-count)
+            if reserve<256:
                 raise ValueError('context or aggregate token budget exhausted before inference')
-            row = {'turn':turn+1,'input_tokens':count,'reserved_output_tokens':output_tokens,
+            row = {'turn':turn+1,'input_tokens':count,'reserved_output_tokens':reserve,
                    'request_sha256':hashlib.sha256(json.dumps(runtime.body(messages, TOOLS),sort_keys=True).encode()).hexdigest()}
             report['requests'].append(row)
             save()
             before = time.monotonic()
-            response = runtime.complete(messages, TOOLS, output_tokens, min(remaining,300))
+            response = runtime.complete(messages, TOOLS, reserve, min(remaining,300))
             row['seconds'] = time.monotonic()-before
             row['usage'] = response.get('usage')
             # Raw model output remains private run evidence, never committed to a public repository.
             (output / f'response-{turn+1:02d}.json').write_text(json.dumps(response),encoding='utf-8')
             usage = response.get('usage') or {}
-            if usage.get('prompt_tokens') != count or type(usage.get('completion_tokens')) is not int or not 0 <= usage['completion_tokens'] <= output_tokens:
+            if usage.get('prompt_tokens') != count or type(usage.get('completion_tokens')) is not int or not 0 <= usage['completion_tokens'] <= reserve:
                 raise ValueError('missing/inconsistent measured usage')
             used += count + usage['completion_tokens']
             choice = response['choices'][0]

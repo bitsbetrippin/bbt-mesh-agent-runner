@@ -12,6 +12,7 @@ class FakeRuntime:
     model, context, reasoning = 'fixture-model', 65536, 'high'
     def __init__(self, count=100, usage=100):
         self.tokens, self.usage, self.calls, self.observed = count, usage, 0, []
+        self.reserves=[]
     def request(self, path):
         return {'data':[{'id':self.model}]}
     def identity(self):
@@ -23,6 +24,7 @@ class FakeRuntime:
         return {'messages':messages,'tools':tools}
     def complete(self, messages, tools, output_tokens, timeout):
         self.calls += 1
+        self.reserves.append(output_tokens)
         self.observed.append(json.loads(json.dumps(messages)))
         if self.calls == 1:
             message = {'role':'assistant','content':None,'tool_calls':[{'id':'a','type':'function',
@@ -50,12 +52,18 @@ class AgentTests(unittest.TestCase):
             self.assertFalse(report['accepted'])
             self.assertEqual(report['total_measured_tokens'],224)
     def test_budget_fails_before_request(self):
-        for count, budget in ((64000,1000000),(100,200)):
+        for count, budget in ((65400,1000000),(100,200)):
             with self.subTest(count=count), tempfile.TemporaryDirectory() as d:
                 runtime = FakeRuntime(count)
                 with self.assertRaises(ValueError):
                     run(runtime,FakeSandbox(),'fixture',Path(d)/'run',total_budget=budget)
                 self.assertEqual(runtime.calls,0)
+    def test_output_reserve_uses_remaining_context_without_truncating_input(self):
+        with tempfile.TemporaryDirectory() as d:
+            runtime=FakeRuntime(64000,64000)
+            report=run(runtime,FakeSandbox(),'fixture',Path(d)/'run')
+            self.assertEqual(runtime.reserves,[1536,1536])
+            self.assertTrue(all(r['input_tokens']==64000 for r in report['requests']))
     def test_usage_mismatch_never_executes_tool(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):
