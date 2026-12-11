@@ -18,7 +18,6 @@ from urllib.parse import urlsplit
 
 from .shim_openai import row_usage
 
-UPSTREAM_REVISION = "e31b559aef8f1b8c3cca8600c017b102e7b46c9c"
 PATH = re.compile(r"(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\Z")
 
 
