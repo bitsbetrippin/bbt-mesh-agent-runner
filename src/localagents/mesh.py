@@ -49,6 +49,20 @@ def request(base, path, payload=None, timeout=120):
         return json.loads(raw)
 
 
+def publish_progress(root, size):
+    """Publish a heartbeat hint. Usage and artifacts are recorded separately."""
+    progress = root / "progress.tmp"
+    progress.write_text(canonical({"bytes": size}), encoding="utf-8")
+    try:
+        progress.replace(root / "progress.json")
+    except PermissionError as exc:
+        # A Windows reader may temporarily hold the last snapshot without
+        # FILE_SHARE_DELETE. The next event publishes a newer byte count.
+        if getattr(exc, "winerror", None) not in (5, 32, 33):
+            raise
+        progress.unlink(missing_ok=True)
+
+
 def streamed_completion(base, body, root, entry, timeout):
     body = {**body, "stream": True, "stream_options": {"include_usage": True}}
     req = urllib.request.Request(base + "/v1/chat/completions", data=canonical(body).encode(), headers={"Content-Type": "application/json"})
@@ -75,9 +89,7 @@ def streamed_completion(base, body, root, entry, timeout):
             for choice in item.get("choices", []):
                 content += choice.get("delta", {}).get("content") or ""
                 finish = choice.get("finish_reason") or finish
-            progress = root / "progress.tmp"
-            progress.write_text(canonical({"bytes": size}), encoding="utf-8")
-            progress.replace(root / "progress.json")
+            publish_progress(root, size)
             (root / "ledger.json").write_text(canonical([entry]), encoding="utf-8")
     if not ended:
         raise ValueError("incomplete inference stream")
@@ -100,7 +112,7 @@ def usage(entries, model):
     return {"calls": len(entries), "complete": complete,
             "input_tokens": sum(n["input_tokens"] + n.get("cache_read_input_tokens", 0) for n in normalized) if complete else None,
             "output_tokens": sum(n["output_tokens"] for n in normalized) if complete else None,
-            "cached_input_tokens": sum(n.get("cache_read_input_tokens", 0) for n in normalized) if complete and all(type(e["usage"].get("prompt_tokens_details", {}).get("cached_tokens")) is int for e in entries) else None,
+            "cached_input_tokens": sum(n.get("cache_read_input_tokens", 0) for n in normalized) if complete and all(type((e["usage"].get("prompt_tokens_details") or {}).get("cached_tokens")) is int for e in entries) else None,
             "tokenizer": model, "ledger_sha256": digest(canonical(entries))}
 
 
