@@ -1,6 +1,8 @@
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 from threading import Thread
@@ -33,6 +35,53 @@ class MeshAdapterTests(unittest.TestCase):
             code_files({"files": [{"path": "a.py", "content": ""}]*2}, ["a.py"])
 
     def test_streamed_typed_delivery_preserves_code_and_audits_usage(self):
+        self._check_stream()
+
+    def test_windows_progress_replace_denial_does_not_abort_stream_or_repeat_call(self):
+        original = Path.replace
+        blocked = []
+
+        def busy_once(path, target):
+            if path.name == "progress.tmp" and not blocked:
+                blocked.append(path)
+                exc = PermissionError("progress reader still holds destination")
+                exc.winerror = 5
+                raise exc
+            return original(path, target)
+
+        with patch.object(Path, "replace", busy_once):
+            self._check_stream()
+        self.assertEqual(len(blocked), 1)
+
+    @unittest.skipUnless(os.name == "nt", "Windows file sharing")
+    def test_windows_reader_holds_actual_progress_file_during_stream(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            from localagents.mesh import publish_progress
+            publish_progress(root, 1)
+            dest = root / "progress.json"
+            with dest.open("rb") as reader:
+                publish_progress(root, 2)
+                self.assertEqual(json.load(reader), {"bytes": 1})
+            publish_progress(root, 3)
+            self.assertEqual(json.loads(dest.read_bytes()), {"bytes": 3})
+            self.assertFalse((root / "progress.tmp").exists())
+
+    def test_other_progress_storage_failures_are_not_hidden(self):
+        from localagents.mesh import publish_progress
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(Path, "replace", side_effect=OSError("disk error")):
+                with self.assertRaisesRegex(OSError, "disk error"):
+                    publish_progress(Path(directory), 17)
+
+    def test_nullable_prompt_details_preserve_unknown_cache_usage(self):
+        value = usage([{"usage": {"prompt_tokens": 21, "completion_tokens": 3,
+                                 "prompt_tokens_details": None}}], "fixture")
+        self.assertTrue(value["complete"])
+        self.assertEqual((value["input_tokens"], value["output_tokens"]), (21, 3))
+        self.assertIsNone(value["cached_input_tokens"])
+
+    def _check_stream(self):
         content = "def answer():\n    return 'é'\n"
         payload = canonical({"files": [{"path": "a.py", "content": content}]})
         received = []
@@ -66,6 +115,7 @@ class MeshAdapterTests(unittest.TestCase):
             self.assertEqual(result["files"][0]["sha256"], hashlib.sha256(content.encode()).hexdigest())
             self.assertEqual(result["usage"]["output_tokens"], 42)
             self.assertEqual(result["usage"]["ledger_sha256"], hashlib.sha256((root/"ledger.json").read_bytes()).hexdigest())
+            self.assertEqual(len(received), 1)
             self.assertEqual(received[0]["response_format"]["type"], "json_schema")
             self.assertTrue((root/"progress.json").is_file())
 
