@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -36,8 +37,23 @@ def endpoint(value):
     return value.rstrip("/")
 
 
+def runtime_headers(base):
+    """Only the declared private loopback server may receive this ephemeral key."""
+    headers = {"Content-Type": "application/json"}
+    key = os.environ.get("BBT_OFFICE_RUNTIME_KEY")
+    if key is None:
+        return headers
+    if (not re.fullmatch(r"[0-9a-f]{64}", key)
+            or not re.fullmatch(r"http://127[.]0[.]0[.]1:[1-9][0-9]{0,4}", base)
+            or base != os.environ.get("BBT_OFFICE_RUNTIME_URL")
+            or not 1 <= urlsplit(base).port <= 65535):
+        raise ValueError("invalid office runtime binding")
+    headers["Authorization"] = "Bearer " + key
+    return headers
+
+
 def request(base, path, payload=None, timeout=120):
-    req = urllib.request.Request(base + path, data=None if payload is None else canonical(payload).encode(), headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(base + path, data=None if payload is None else canonical(payload).encode(), headers=runtime_headers(base))
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):
             raise ValueError("runtime redirect forbidden")
@@ -65,7 +81,7 @@ def publish_progress(root, size):
 
 def streamed_completion(base, body, root, entry, timeout):
     body = {**body, "stream": True, "stream_options": {"include_usage": True}}
-    req = urllib.request.Request(base + "/v1/chat/completions", data=canonical(body).encode(), headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(base + "/v1/chat/completions", data=canonical(body).encode(), headers=runtime_headers(base))
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):
             raise ValueError("runtime redirect forbidden")
